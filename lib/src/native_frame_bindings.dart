@@ -29,6 +29,7 @@ external int webviewFlutterLinuxApiVersion();
     ffi.Int32,
     ffi.Int32,
     ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.Char>,
     ffi.Pointer<ffi.Uint64>,
   )
 >(symbol: 'webview_flutter_linux_view_create')
@@ -39,6 +40,7 @@ external int webviewFlutterLinuxViewCreate(
   int javaScriptCanOpenWindowsAutomatically,
   int javaScriptCanAccessClipboard,
   ffi.Pointer<ffi.Char> userAgent,
+  ffi.Pointer<ffi.Char> profileId,
   ffi.Pointer<ffi.Uint64> outputHandle,
 );
 

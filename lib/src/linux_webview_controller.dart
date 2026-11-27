@@ -599,6 +599,14 @@ final class _LinuxHistoryEntry {
   );
 }
 
+/// Creates a Linux WebView backed by its own named website data.
+final class LinuxWebViewControllerCreationParams
+    extends PlatformWebViewControllerCreationParams {
+  const LinuxWebViewControllerCreationParams({required this.profileId});
+
+  final String profileId;
+}
+
 /// Coordinates WebView API calls with a controller-owned native WPE renderer.
 ///
 /// Native work is created lazily by the first API that requires WebKit or by a
@@ -643,7 +651,11 @@ class LinuxWebViewController extends PlatformWebViewController {
     bool initialMockCaptureDevicesEnabled = false,
     bool initialJavaScriptCanOpenWindowsAutomatically = true,
     bool initialJavaScriptCanAccessClipboard = false,
-  }) : _renderer = popupRenderer,
+  }) : _profileId = switch (params) {
+         LinuxWebViewControllerCreationParams(:final profileId) => profileId,
+         _ => null,
+       },
+       _renderer = popupRenderer,
        _textZoom = initialTextZoom,
        _textZoomWasSet = initialTextZoom != 100,
        _geolocationEnabled = initialGeolocationEnabled,
@@ -655,6 +667,7 @@ class LinuxWebViewController extends PlatformWebViewController {
        super.implementation(params);
 
   final NativeWebsiteDataStore _websiteDataStore;
+  final String? _profileId;
 
   final List<_LinuxHistoryEntry> _history = <_LinuxHistoryEntry>[];
   int _historyIndex = -1;
@@ -883,6 +896,7 @@ class LinuxWebViewController extends PlatformWebViewController {
     final renderer = NativeFrameRenderer(
       engineHandle: engineHandle,
       initialUrl: initialUrl,
+      profileId: _profileId,
       javaScriptEnabled: _javaScriptMode == JavaScriptMode.unrestricted,
       javaScriptCanOpenWindowsAutomatically:
           _javaScriptCanOpenWindowsAutomatically,

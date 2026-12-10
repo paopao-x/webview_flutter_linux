@@ -6,7 +6,7 @@ Fork baseline: paopao-x/webview_flutter_linux at
 881b8cd455e785491dd04c7716298899aa2f62f6 (0.1.0-dev.2).
 
 The video consumer already uses the Irondash native-assets migration at
-5ec27b9cdb15656e23f72a4dd779d09c619d0d37 to build with Gradle 9. The
+9b7e5514698e82fc633e40038d2be194be6dc6b9 to build with Gradle 9. The
 baseline's hosted Irondash 0.5.5 declaration makes Pub reject that graph before
 any native build. Restore the same fixed Git source in this fork; do not use a
 consumer dependency override or edit the Pub cache. Runtime code and prebuilt

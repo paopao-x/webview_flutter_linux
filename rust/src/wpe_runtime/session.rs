@@ -54,6 +54,31 @@ pub(super) fn profile_network_session(
     })
 }
 
+#[unsafe(no_mangle)]
+/// Removes an isolated in-memory network session from the profile registry.
+///
+/// Existing WebViews keep their own `WebKitNetworkSession` reference until they
+/// are disposed; new views created with the same `profile_id` afterwards start
+/// with a fresh session. Returns `0` whether or not the profile was registered.
+///
+/// # Safety
+///
+/// `profile_id` must point to readable NUL-terminated UTF-8 for this call.
+pub unsafe extern "C" fn webview_flutter_linux_profile_dispose(profile_id: *const c_char) -> i32 {
+    let id = match required_c_string(profile_id) {
+        Ok(value) => value,
+        Err(status) => return status,
+    };
+    if id.is_empty() || id.len() > 96 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return -2;
+    }
+    PROFILE_SESSIONS.with_borrow_mut(|profiles| {
+        profiles.remove(&id);
+    });
+    0
+}
+
 /// Returns WPE's application-scoped default session after cookie setup.
 ///
 /// The returned pointer is transfer-none and remains owned by WebKit's
@@ -117,6 +142,24 @@ mod tests {
         assert_eq!(
             cookie_database_path(Path::new("/xdg/data/com.example.browser")),
             Path::new("/xdg/data/com.example.browser/cookies.sqlite"),
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_profile_ids_on_dispose() {
+        assert_eq!(
+            unsafe { webview_flutter_linux_profile_dispose(std::ptr::null()) },
+            -1
+        );
+        let bad = CString::new("bad/profile").unwrap();
+        assert_eq!(
+            unsafe { webview_flutter_linux_profile_dispose(bad.as_ptr()) },
+            -2
+        );
+        let ok = CString::new("paopao-signin-test-1").unwrap();
+        assert_eq!(
+            unsafe { webview_flutter_linux_profile_dispose(ok.as_ptr()) },
+            0
         );
     }
 }

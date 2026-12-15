@@ -696,7 +696,7 @@ final class NativeFrameRenderer implements Finalizable {
   final int apiVersion;
 
   /// Native ABI required by this Dart implementation.
-  static const int expectedApiVersion = 29;
+  static const int expectedApiVersion = 30;
 
   static final NativeFinalizer _finalizer = NativeFinalizer(
     Native.addressOf<NativeFunction<Void Function(Pointer<Void>)>>(

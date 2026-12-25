@@ -42,7 +42,7 @@ use irondash_texture::{
     BoxedGLTexture, GLTexture, GLTextureProvider, PayloadProvider, SendableTexture, Texture,
 };
 
-use crate::{HEIGHT, WIDTH, checked_dynamic_frame_byte_length, render_flutter_texture_test_frame};
+use crate::{HEIGHT, WIDTH, checked_dynamic_frame_byte_length};
 
 type EglDisplay = *mut c_void;
 type EglContext = *mut c_void;
@@ -424,7 +424,7 @@ impl GlState {
     ///
     /// The method allocates the three application-owned textures on first use,
     /// reallocates them after a size generation change, and uploads the
-    /// diagnostic fallback until WPE successfully imports a browser frame.
+    /// transparent fallback until WPE successfully imports a browser frame.
     ///
     /// # Safety
     ///
@@ -482,12 +482,8 @@ impl GlState {
 
         if self.imported_dma_buf_generation == 0 && self.uploaded_generation != generation {
             self.pixels.resize(byte_length, 0);
-            render_flutter_texture_test_frame(
-                &mut self.pixels,
-                width as usize,
-                height as usize,
-                generation,
-            );
+            // Transparent: the page behind shows until the first web frame.
+            self.pixels.fill(0);
             unsafe {
                 epoxy_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
                 epoxy_glTexImage2D(
@@ -831,9 +827,18 @@ impl TextureState {
             return -31;
         }
 
-        // SAFETY: The copy context is private to this state, shares Flutter's
-        // texture namespace, and is restored before returning to WPE.
-        unsafe { self.copy_dma_buf_locked(&mut state, frame) }
+        // The caller is GTK's main thread. On X11 GDK keeps a GLX context
+        // current there, and GLVND then refuses every `eglMakeCurrent` with
+        // EGL_BAD_ACCESS, so the copy runs on a thread that has no context.
+        // SAFETY: The copy context is private to this state and shares
+        // Flutter's texture namespace; `frame` stays valid because this call
+        // waits for the copy.
+        let state: &mut GlState = &mut state;
+        let status = on_copy_thread(|| unsafe { self.copy_dma_buf_locked(state, frame) });
+        status.unwrap_or_else(|| {
+            self.publish_dma_buf_result(frame.generation, -35, 0, false);
+            -35
+        })
     }
 }
 
@@ -984,6 +989,47 @@ impl TextureState {
                 .fetch_add(1, Ordering::AcqRel);
         }
     }
+}
+
+type CopyJob = Box<dyn FnOnce() + Send>;
+
+/// Runs `job` on the process-wide frame-copy thread and waits for its result.
+///
+/// Returns `None` when the thread could not be started or is gone.
+fn on_copy_thread<T: Send>(job: impl FnOnce() -> T + Send) -> Option<T> {
+    static WORKER: OnceLock<Option<SyncSender<CopyJob>>> = OnceLock::new();
+    let worker = WORKER
+        .get_or_init(|| {
+            let (sender, receiver) = sync_channel::<CopyJob>(0);
+            thread::Builder::new()
+                .name("webview-frame-copy".into())
+                .spawn(move || {
+                    for job in receiver {
+                        job();
+                    }
+                })
+                .ok()
+                .map(|_| sender)
+        })
+        .as_ref()?;
+
+    let mut result = None;
+    let (done, finished) = sync_channel::<()>(0);
+    {
+        let slot = &mut result;
+        let job: Box<dyn FnOnce() + Send + '_> = Box::new(move || {
+            // Dropped last, also when the job is discarded or unwinds.
+            let _done = done;
+            *slot = Some(job());
+        });
+        // SAFETY: The borrowed data outlives the job: `recv` below returns
+        // only once `done` is dropped, which happens after the job has run or
+        // been discarded.
+        let job: CopyJob = unsafe { std::mem::transmute(job) };
+        let _ = worker.send(job);
+    }
+    let _ = finished.recv();
+    result
 }
 
 /// Imports the borrowed planes as an EGL image and blits into a GL texture.
@@ -1176,4 +1222,23 @@ unsafe fn copy_dma_buf_to_texture(
         epoxy_eglDestroyImageKHR(display, image);
     }
     status
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_run_off_the_calling_thread_and_wait_for_the_result() {
+        let caller = thread::current().id();
+        let mut borrowed = 0;
+        let worker = on_copy_thread(|| {
+            borrowed = 7;
+            thread::current().id()
+        });
+        assert_eq!(borrowed, 7);
+        let worker = worker.unwrap();
+        assert_ne!(worker, caller);
+        assert_eq!(on_copy_thread(|| thread::current().id()), Some(worker));
+    }
 }

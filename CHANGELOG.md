@@ -1,6 +1,7 @@
 ## Unreleased
 
-- End the web process of a closed WebView instead of keeping it for 30 minutes.
+- End the web process of a closed WebView instead of letting WebKit keep it for
+  30 minutes.
 
 ## 0.1.0-dev.2
 

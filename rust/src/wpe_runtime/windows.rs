@@ -164,6 +164,8 @@ fn create_related_webview(
         views.insert(handle, child.clone());
     });
     opener.owned_popup_handles.borrow_mut().insert(handle);
+    opener.shares_process.set(true);
+    child.shares_process.set(true);
     connect_popup_lifecycle(
         &child_webview,
         Rc::downgrade(&opener),

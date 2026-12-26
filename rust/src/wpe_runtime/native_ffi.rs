@@ -527,7 +527,6 @@ unsafe extern "C" {
     pub(super) fn webkit_network_session_get_default() -> *mut WebKitNetworkSession;
     pub(super) fn webkit_network_session_new_ephemeral() -> *mut WebKitNetworkSession;
     pub(super) fn webkit_web_context_get_default() -> *mut WebKitWebContext;
-    pub(super) fn webkit_web_context_set_cache_model(context: *mut WebKitWebContext, model: i32);
     pub(super) fn webkit_web_context_add_path_to_sandbox(
         context: *mut WebKitWebContext,
         path: *const c_char,

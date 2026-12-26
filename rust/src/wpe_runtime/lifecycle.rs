@@ -299,11 +299,30 @@ fn dispose_native_view(handle: u64, native_view: Rc<NativeView>) -> i32 {
     cancel_view_downloads(&native_view);
     discard_request_header_handoff(&native_view);
     if accessibility_released {
-        native_view.runtime.take();
+        drop_runtime(&native_view);
     } else {
         defer_runtime_disposal_until_accessibility_release(handle, native_view.clone());
     }
     native_view.texture.shutdown()
+}
+
+/// Releases the browser and ends its web process.
+///
+/// WebKit keeps the process of a closed page for up to 30 minutes in case the
+/// site is opened again, and offers no switch for it. An embedded view does
+/// not come back: each one would leave its memory behind. A terminated process
+/// is not kept. A process shared with a popup or opener is left to WebKit.
+fn drop_runtime(native_view: &NativeView) {
+    let Some(runtime) = native_view.runtime.take() else {
+        return;
+    };
+    if !native_view.shares_process.get() {
+        let webview = ToGlibPtr::<*mut glib::gobject_ffi::GObject>::to_glib_none(&runtime.webview)
+            .0 as *mut WebKitWebView;
+        // SAFETY: `runtime` keeps the view alive for this call.
+        unsafe { webkit_web_view_terminate_web_process(webview) };
+    }
+    drop(runtime);
 }
 
 /// Retains a removed view until the AT-SPI worker has discarded queued state.
@@ -329,7 +348,7 @@ fn defer_runtime_disposal_until_accessibility_release(handle: u64, native_view: 
             let native_view =
                 PENDING_ACCESSIBILITY_DISPOSALS.with_borrow_mut(|pending| pending.remove(&handle));
             if let Some(native_view) = native_view {
-                native_view.runtime.take();
+                drop_runtime(&native_view);
             }
             glib::ControlFlow::Break
         },

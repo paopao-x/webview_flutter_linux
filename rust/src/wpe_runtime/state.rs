@@ -46,6 +46,8 @@ pub(super) struct NativeView {
     /// event. Visibility and disposal use this value to avoid tearing down the
     /// scrolling tree during that bounded handoff.
     pub(super) last_scroll_input_micros: Cell<i64>,
+    /// Shares its web process with a popup or opener, which outlives it.
+    pub(super) shares_process: Cell<bool>,
     /// Invalidates a previously scheduled visibility transition.
     pub(super) visibility_generation: Cell<u64>,
     /// Last POST-header handoff created for this view.
@@ -196,6 +198,7 @@ pub(super) fn new_native_view(engine_handle: i64) -> Result<Rc<NativeView>, i32>
     Ok(Rc::new(NativeView {
         runtime: RefCell::new(None),
         last_scroll_input_micros: Cell::new(0),
+        shares_process: Cell::new(false),
         visibility_generation: Cell::new(0),
         pending_request_header_handoff: RefCell::new(None),
         geolocation_enabled: Cell::new(true),

@@ -1,3 +1,7 @@
+## Unreleased
+
+- End the web process of a closed WebView instead of keeping it for 30 minutes.
+
 ## 0.1.0-dev.2
 
 - Add an opt-in JavaScript clipboard policy backed by WPE's native setting,

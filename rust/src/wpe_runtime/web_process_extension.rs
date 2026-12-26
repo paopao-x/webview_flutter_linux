@@ -164,6 +164,10 @@ fn current_library_path() -> Result<PathBuf, i32> {
     path.canonicalize().map_err(|_| -17)
 }
 
+/// `WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER`: pages are cached on disk and in
+/// memory, processes of closed pages are not kept.
+const CACHE_MODEL_DOCUMENT_BROWSER: i32 = 2;
+
 /// Creates and registers the directory WPE scans for web-process extensions.
 ///
 /// Configuration must happen before the first page load. The copied library is
@@ -189,6 +193,11 @@ pub(super) fn configure_web_process_extension() -> Result<(), i32> {
     if context.is_null() {
         return Err(-19);
     }
+    // A browser keeps the process of a closed page for half an hour in case
+    // its site is opened again. Embedded views do not come back, so each one
+    // left a process and its memory behind.
+    // SAFETY: `context` is the live default context.
+    unsafe { webkit_web_context_set_cache_model(context, CACHE_MODEL_DOCUMENT_BROWSER) };
     // The extension reads and removes page-scoped handoff files, so the
     // sandbox grant must be writable. The directory itself remains private to
     // the application UID and unique process ID.
